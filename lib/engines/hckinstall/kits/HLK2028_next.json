@@ -1,0 +1,9 @@
+{
+  "extra_software": [
+    "Disable_SNV",
+    "winfsp",
+    "autoit"
+  ],
+  "studio_platform": "Win2025x64",
+  "name": "HLK2028_next"
+}
