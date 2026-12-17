@@ -46,10 +46,35 @@ function Disable-PowerSavingOptions {
     Execute-Command -Path "powercfg.exe" -Arguments "-hibernate off"
 }
 
+function Set-NetworkCategoryPrivate {
+    # Set-NetConnectionProfile fails while the network is still marked
+    # 'Identifying...'. Newer Windows versions (e.g. Windows Server 2028)
+    # can take longer than a fixed sleep to finish identification,
+    # so retry until it succeeds or the timeout expires.
+    $deadline = (Get-Date).AddMinutes(10)
+    while ($true) {
+        try {
+            Set-NetConnectionProfile -NetworkCategory Private
+            break
+        } catch {
+            if ((Get-Date) -gt $deadline) { throw }
+            Write-Output "Network is still being identified, retrying in 15 seconds..."
+            Start-Sleep -Seconds 15
+        }
+    }
+}
+
 function Enable-PowerShellRemoting {
     Write-Output "Enabling powershell remoting..."
-    Start-Sleep -Seconds 30
-    Set-NetConnectionProfile -NetworkCategory Private
+    Set-NetworkCategoryPrivate
+
+    # Windows Server 2028 sets WinRM service policies that disable Basic
+    # authentication and unencrypted traffic, and policy values override
+    # 'winrm set'. Allow both explicitly, as AutoHCK requires them.
+    $winrmPolicy = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WinRM\Service"
+    Set-Registry -Path $winrmPolicy -Name "AllowBasic" -Type DWord -Value 1
+    Set-Registry -Path $winrmPolicy -Name "AllowUnencryptedTraffic" -Type DWord -Value 1
+
     Execute-Command -Path 'C:\Windows\System32\winrm.cmd' -Arguments 'quickconfig -q'
     Execute-Command -Path 'C:\Windows\System32\winrm.cmd' -Arguments 'set winrm/config "@{MaxTimeoutms="14400000"}"'
     Execute-Command -Path 'C:\Windows\System32\winrm.cmd' -Arguments 'set winrm/config/service/auth "@{Basic="true"}"'
